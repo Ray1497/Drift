@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>霓虹極速漂移 3D — 完整改裝物理版</title>
+  <title>霓虹極速漂移 3D — 強力甩尾改裝版</title>
   <link rel="stylesheet" href="style.css" />
   <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
@@ -899,7 +899,7 @@
           const useNitro = (keys['Space'] || keys['KeyN'] || mob.nitro) && player.nitro > 1;
           const wetFactor = (selectedWeather === 'rain') ? 0.88 : 1.0;
 
-          // --- 真實車輛動力學（二維速度向量 + 輪胎側向抓地力） ---
+          // --- 真實車輛動力學（強化甩尾設定） ---
           const targetSteer = (left ? 1 : 0) - (right ? 1 : 0);
           player.steerSmooth = THREE.MathUtils.lerp(player.steerSmooth, targetSteer, Math.min(1, dt * 10));
 
@@ -925,15 +925,15 @@
           forwardVel = Math.max(-14, Math.min(maxSpd, forwardVel));
 
           const speedRatio = Math.min(1, Math.abs(forwardVel) / 10);
-          const steerFactor = (drift ? cfg.driftTurn * 1.12 : cfg.grip * 0.85) * steerSens;
+          const steerFactor = (drift ? cfg.driftTurn * 1.48 : cfg.grip * 0.85) * steerSens;
           const highSpeedDamp = 1 / (1 + Math.abs(forwardVel) * 0.018);
           const targetAngVel = player.steerSmooth * steerFactor * speedRatio * highSpeedDamp * (forwardVel >= 0 ? 1 : -1);
           player.angVel = THREE.MathUtils.lerp(player.angVel, targetAngVel, Math.min(1, dt * 12));
           player.heading += player.angVel * dt;
 
-          // 輪胎溫度影響抓地力（42~78最佳，>78過熱微滑）
+          // 輪胎溫度影響抓地力（甩尾側向抓地力大幅降低至 1.15）
           const tempGripMult = tireTemp > 78 ? 0.86 : (tireTemp >= 42 ? 1.06 : 0.96);
-          const lateralGrip = (drift ? 2.4 : 11.5) * wetFactor * tempGripMult;
+          const lateralGrip = (drift ? 1.15 : 11.5) * wetFactor * tempGripMult;
           lateralVel *= Math.exp(-lateralGrip * dt);
 
           const nfx = Math.sin(player.heading), nfz = Math.cos(player.heading);
