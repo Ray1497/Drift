@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>霓虹極速漂移 3D — 雲端完整版</title>
+  <title>霓虹極速漂移 3D — 雲端完整優化版</title>
   <link rel="stylesheet" href="style.css" />
   <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
@@ -387,8 +387,8 @@
       const cx = slCanvas.width / 2, cy = slCanvas.height / 2;
       slCtx.strokeStyle = isNitro ? `rgba(0, 255, 255, ${intensity})` : `rgba(255, 255, 255, ${intensity})`;
       slCtx.lineWidth = 2;
-      for (let i = 0; i < 18; i++) {
-        const ang = (Math.PI * 2 * i) / 18 + Math.random() * 0.2;
+      for (let i = 0; i < 16; i++) {
+        const ang = (Math.PI * 2 * i) / 16 + Math.random() * 0.2;
         const r1 = Math.min(cx, cy) * (0.55 + Math.random() * 0.15);
         const r2 = Math.max(cx, cy) * 1.15;
         slCtx.beginPath();
@@ -398,12 +398,12 @@
       }
     }
 
-    // Three.js 場景
+    // Three.js 場景（優化像素比上限為 1.5，手機更順暢）
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.2, 460);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
     document.body.appendChild(renderer.domElement);
@@ -425,15 +425,31 @@
     const trackGroup = new THREE.Group(); scene.add(trackGroup);
     const skidGroup = new THREE.Group(); scene.add(skidGroup);
 
+    // 固定長度胎痕物件池（消除 GC 掉幀）
     const skidGeo = new THREE.PlaneGeometry(0.42, 0.9);
     const skidMat = new THREE.MeshBasicMaterial({ color: 0x050505, transparent: true, opacity: 0.55, depthWrite: false });
+    const MAX_SKIDS = 200;
+    const skidPool = [];
+    let skidCursor = 0;
     function addSkidMark(x, z, heading) {
-      const m = new THREE.Mesh(skidGeo, skidMat);
-      m.rotation.x = -Math.PI / 2; m.rotation.z = -heading;
-      m.position.set(x, 0.072, z); skidGroup.add(m);
-      if (skidGroup.children.length > 260) skidGroup.remove(skidGroup.children[0]);
+      let m;
+      if (skidPool.length < MAX_SKIDS) {
+        m = new THREE.Mesh(skidGeo, skidMat);
+        m.rotation.x = -Math.PI / 2;
+        skidGroup.add(m);
+        skidPool.push(m);
+      } else {
+        m = skidPool[skidCursor];
+        skidCursor = (skidCursor + 1) % MAX_SKIDS;
+      }
+      m.rotation.z = -heading;
+      m.position.set(x, 0.072, z);
+      m.visible = true;
     }
-    function clearSkidMarks() { while (skidGroup.children.length > 0) skidGroup.remove(skidGroup.children[0]); }
+    function clearSkidMarks() {
+      for (const m of skidPool) m.visible = false;
+      skidCursor = 0;
+    }
 
     const smokes = [];
     const smokeGeo = new THREE.SphereGeometry(0.32, 6, 6);
@@ -442,7 +458,7 @@
       const m = new THREE.Mesh(smokeGeo, smokeMat.clone());
       m.position.set(x, 0.22, z); m.userData.life = 0.55;
       scene.add(m); smokes.push(m);
-      if (smokes.length > 70) scene.remove(smokes.shift());
+      if (smokes.length > 60) scene.remove(smokes.shift());
     }
 
     const sparks = [];
@@ -458,7 +474,7 @@
       }
     }
 
-    const RAIN_COUNT = 650;
+    const RAIN_COUNT = 550;
     const rainGeo = new THREE.BufferGeometry();
     const rainPositions = new Float32Array(RAIN_COUNT * 3);
     for (let i = 0; i < RAIN_COUNT; i++) {
@@ -507,7 +523,8 @@
     const player = {
       name: '我', cssColor: CAR_CSS[0], mesh: createCarMesh(getActiveCarColor(), selectedCarId),
       pos: new THREE.Vector3(), heading: 0, speed: 0, nitro: 100,
-      segIdx: 0, lap: 1, cpPassed: 0, progress: 0, tiltZ: 0, tiltX: 0, slipAngle: 0
+      segIdx: 0, lap: 1, cpPassed: 0, progress: 0, tiltZ: 0, tiltX: 0,
+      slipAngle: 0, steerSmooth: 0
     };
     scene.add(player.mesh);
 
@@ -565,7 +582,9 @@
       const row = Math.floor(slotIdx / 2), col = (slotIdx % 2 === 0 ? -1 : 1);
       car.pos.set(p0.x - Math.sin(angle) * (row * 6 + 2) + right.x * col * 3.0, 0, p0.z - Math.cos(angle) * (row * 6 + 2) + right.z * col * 3.0);
       car.heading = angle; car.speed = 0; car.nitro = 100; car.segIdx = 0; car.lap = 1; car.cpPassed = 0; car.progress = 0;
-      car.tiltZ = 0; car.tiltX = 0; if (car.slipAngle !== undefined) car.slipAngle = 0;
+      car.tiltZ = 0; car.tiltX = 0;
+      if (car.slipAngle !== undefined) car.slipAngle = 0;
+      if (car.steerSmooth !== undefined) car.steerSmooth = 0;
       car.mesh.position.copy(car.pos); car.mesh.rotation.y = car.heading;
       car.mesh.userData.bodyPivot.rotation.set(0, 0, 0); car.mesh.userData.flameL.visible = false; car.mesh.userData.flameR.visible = false;
     }
@@ -657,7 +676,7 @@
       if (!isPlaying) return;
       const p = trackPoints[player.segIdx], nextP = trackPoints[(player.segIdx + 1) % SAMPLES];
       player.pos.set(p.x, 0, p.z); player.heading = Math.atan2(nextP.x - p.x, nextP.z - p.z);
-      player.speed *= 0.3; player.slipAngle = 0; showToast('已重置回賽道', '#00ffff', 800);
+      player.speed *= 0.3; player.slipAngle = 0; player.steerSmooth = 0; showToast('已重置回賽道', '#00ffff', 800);
     });
 
     const mob = { left: false, right: false, gas: false, brake: false, nitro: false, drift: false };
@@ -792,13 +811,14 @@
           if (miniTurboTimer > 0) miniTurboTimer -= dt;
 
           player.speed = Math.max(-14, Math.min(maxSpd, player.speed));
-          const steerDir = (left ? 1 : 0) - (right ? 1 : 0);
 
-          // 轉向與側滑角（真正的甩尾橫移）
+          // 轉向阻尼平滑 + 側滑角（真正的甩尾橫移）
+          const targetSteer = (left ? 1 : 0) - (right ? 1 : 0);
+          player.steerSmooth = THREE.MathUtils.lerp(player.steerSmooth, targetSteer, Math.min(1, dt * 11));
           const turnRate = (drift ? cfg.driftTurn : cfg.grip) * wetFactor * steerSens * (player.speed >= 0 ? 1 : -1);
-          if (Math.abs(player.speed) > 0.8) player.heading += steerDir * turnRate * dt;
+          if (Math.abs(player.speed) > 0.8) player.heading += player.steerSmooth * turnRate * dt;
 
-          const targetSlip = isDriftingNow ? -steerDir * 0.48 : 0;
+          const targetSlip = isDriftingNow ? -player.steerSmooth * 0.48 : 0;
           player.slipAngle = THREE.MathUtils.lerp(player.slipAngle, targetSlip, dt * (isDriftingNow ? 5.5 : 8.5));
 
           const moveAngle = player.heading + player.slipAngle * 0.65;
@@ -827,7 +847,7 @@
             }
           }
 
-          player.tiltZ = THREE.MathUtils.lerp(player.tiltZ, -steerDir * (isDriftingNow ? 0.16 : 0.085) * Math.min(1, Math.abs(player.speed) / 18), dt * 10);
+          player.tiltZ = THREE.MathUtils.lerp(player.tiltZ, -player.steerSmooth * (isDriftingNow ? 0.16 : 0.085) * Math.min(1, Math.abs(player.speed) / 18), dt * 10);
           player.tiltX = THREE.MathUtils.lerp(player.tiltX, (useNitro || miniTurboTimer > 0) ? -0.065 : (gas ? -0.03 : (brake ? 0.045 : 0)), dt * 10);
           player.mesh.userData.bodyPivot.rotation.z = player.tiltZ; player.mesh.userData.bodyPivot.rotation.x = player.tiltX;
 
@@ -843,8 +863,11 @@
 
           audio.updateEngine(player.speed, useNitro || miniTurboTimer > 0);
 
+          // 加速帶（含冷卻避免連撞爆音）
           for (const bp of boostPads) {
+            if (bp.cooldown > 0) { bp.cooldown -= dt; continue; }
             if (player.pos.distanceTo(bp.pos) < 3.6) {
+              bp.cooldown = 1.2;
               player.speed = Math.max(player.speed, 60); player.nitro = Math.min(100, player.nitro + 12);
               shakeIntensity = 0.35; audio.playTone(300, 900, 0.16, 'sawtooth', 0.12); showToast('🚀 加速帶！', '#00ffaa', 500);
             }
