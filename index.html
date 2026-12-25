@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>霓虹極速漂移 3D — 雲端完整優化版</title>
+  <title>霓虹極速漂移 3D — 真實物理完整版</title>
   <link rel="stylesheet" href="style.css" />
   <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
@@ -398,7 +398,7 @@
       }
     }
 
-    // Three.js 場景（優化像素比上限為 1.5，手機更順暢）
+    // Three.js 場景（像素比上限鎖定為 1.5）
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.2, 460);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -523,8 +523,9 @@
     const player = {
       name: '我', cssColor: CAR_CSS[0], mesh: createCarMesh(getActiveCarColor(), selectedCarId),
       pos: new THREE.Vector3(), heading: 0, speed: 0, nitro: 100,
+      vx: 0, vz: 0, angVel: 0, // 真實物理速度向量與角速度
       segIdx: 0, lap: 1, cpPassed: 0, progress: 0, tiltZ: 0, tiltX: 0,
-      slipAngle: 0, steerSmooth: 0
+      steerSmooth: 0
     };
     scene.add(player.mesh);
 
@@ -583,7 +584,7 @@
       car.pos.set(p0.x - Math.sin(angle) * (row * 6 + 2) + right.x * col * 3.0, 0, p0.z - Math.cos(angle) * (row * 6 + 2) + right.z * col * 3.0);
       car.heading = angle; car.speed = 0; car.nitro = 100; car.segIdx = 0; car.lap = 1; car.cpPassed = 0; car.progress = 0;
       car.tiltZ = 0; car.tiltX = 0;
-      if (car.slipAngle !== undefined) car.slipAngle = 0;
+      if (car.vx !== undefined) { car.vx = 0; car.vz = 0; car.angVel = 0; }
       if (car.steerSmooth !== undefined) car.steerSmooth = 0;
       car.mesh.position.copy(car.pos); car.mesh.rotation.y = car.heading;
       car.mesh.userData.bodyPivot.rotation.set(0, 0, 0); car.mesh.userData.flameL.visible = false; car.mesh.userData.flameR.visible = false;
@@ -630,7 +631,9 @@
           countdownEl.textContent = 'GO!'; countdownEl.style.color = '#00e676';
           audio.playTone(660, 880, 0.3, 'triangle', 0.18); raceStarted = true;
           if (keys['KeyW'] || keys['ArrowUp'] || mob.gas) {
-            player.speed = Math.max(player.speed, 28); player.nitro = Math.min(100, player.nitro + 15);
+            const fx = Math.sin(player.heading), fz = Math.cos(player.heading);
+            player.vx = fx * 28; player.vz = fz * 28; player.speed = 28;
+            player.nitro = Math.min(100, player.nitro + 15);
             shakeIntensity = 0.35; showToast('🚀 完美起步！', '#00e676', 1100); unlockAch('perfect_start');
           }
         } else { countdownEl.style.display = 'none'; countdownEl.style.color = '#ffeb3b'; clearInterval(timer); }
@@ -676,7 +679,8 @@
       if (!isPlaying) return;
       const p = trackPoints[player.segIdx], nextP = trackPoints[(player.segIdx + 1) % SAMPLES];
       player.pos.set(p.x, 0, p.z); player.heading = Math.atan2(nextP.x - p.x, nextP.z - p.z);
-      player.speed *= 0.3; player.slipAngle = 0; player.steerSmooth = 0; showToast('已重置回賽道', '#00ffff', 800);
+      player.vx = 0; player.vz = 0; player.angVel = 0; player.speed = 0; player.steerSmooth = 0;
+      showToast('已重置回賽道', '#00ffff', 800);
     });
 
     const mob = { left: false, right: false, gas: false, brake: false, nitro: false, drift: false };
@@ -784,25 +788,71 @@
       if (isPlaying && !raceFinished) {
         if (raceStarted) {
           raceElapsed += dt;
-          const gas = keys['KeyW'] || keys['ArrowUp'] || mob.gas, brake = keys['KeyS'] || keys['ArrowDown'] || mob.brake;
-          const left = keys['KeyA'] || keys['ArrowLeft'] || mob.left, right = keys['KeyD'] || keys['ArrowRight'] || mob.right;
-          const drift = keys['ShiftLeft'] || keys['ShiftRight'] || mob.drift, useNitro = (keys['Space'] || keys['KeyN'] || mob.nitro) && player.nitro > 1;
-          const wetFactor = (selectedWeather === 'rain') ? 0.84 : 1.0;
+          const gas = keys['KeyW'] || keys['ArrowUp'] || mob.gas;
+          const brake = keys['KeyS'] || keys['ArrowDown'] || mob.brake;
+          const left = keys['KeyA'] || keys['ArrowLeft'] || mob.left;
+          const right = keys['KeyD'] || keys['ArrowRight'] || mob.right;
+          const drift = keys['ShiftLeft'] || keys['ShiftRight'] || mob.drift;
+          const useNitro = (keys['Space'] || keys['KeyN'] || mob.nitro) && player.nitro > 1;
+          const wetFactor = (selectedWeather === 'rain') ? 0.88 : 1.0;
 
-          const cfg = CARS[selectedCarId], maxSpd = (useNitro || miniTurboTimer > 0) ? cfg.nitroSpd : cfg.maxSpd;
-          const baseAccel = Math.abs(player.speed) < 16 ? cfg.launch : cfg.accel, accel = (useNitro || miniTurboTimer > 0) ? baseAccel * 1.55 : baseAccel;
-          if (gas) player.speed += accel * dt; else if (brake) player.speed -= cfg.brake * wetFactor * dt; else player.speed *= (1 - 1.3 * dt);
+          // --- 真實車輛動力學（二維速度向量 + 輪胎側向抓地力） ---
+          const targetSteer = (left ? 1 : 0) - (right ? 1 : 0);
+          player.steerSmooth = THREE.MathUtils.lerp(player.steerSmooth, targetSteer, Math.min(1, dt * 10));
 
-          const isDriftingNow = drift && Math.abs(player.speed) > 12 && (left || right);
+          const fx = Math.sin(player.heading), fz = Math.cos(player.heading);
+          const rx = Math.cos(player.heading), rz = -Math.sin(player.heading);
+
+          let forwardVel = player.vx * fx + player.vz * fz;
+          let lateralVel = player.vx * rx + player.vz * rz;
+
+          const cfg = CARS[selectedCarId];
+          const maxSpd = (useNitro || miniTurboTimer > 0) ? cfg.nitroSpd : cfg.maxSpd;
+          const accel = (useNitro || miniTurboTimer > 0) ? cfg.accel * 1.45 : cfg.accel;
+
+          if (gas) {
+            forwardVel += accel * dt;
+          } else if (brake) {
+            if (forwardVel > 2) forwardVel -= cfg.brake * wetFactor * dt;
+            else forwardVel -= cfg.accel * 0.45 * dt;
+          }
+
+          // 空氣阻力與滾動阻力
+          const drag = 0.00055 * forwardVel * Math.abs(forwardVel) + 0.35 * forwardVel;
+          forwardVel -= drag * dt;
+          forwardVel = Math.max(-14, Math.min(maxSpd, forwardVel));
+
+          // 真實轉向與高速阻尼
+          const speedRatio = Math.min(1, Math.abs(forwardVel) / 10);
+          const steerFactor = (drift ? cfg.driftTurn * 1.12 : cfg.grip * 0.85) * steerSens;
+          const highSpeedDamp = 1 / (1 + Math.abs(forwardVel) * 0.018);
+          const targetAngVel = player.steerSmooth * steerFactor * speedRatio * highSpeedDamp * (forwardVel >= 0 ? 1 : -1);
+          player.angVel = THREE.MathUtils.lerp(player.angVel, targetAngVel, Math.min(1, dt * 12));
+          player.heading += player.angVel * dt;
+
+          // 輪胎側向摩擦力（普通緊咬地面，甩尾降低側向抓地力）
+          const lateralGrip = (drift ? 2.4 : 11.5) * wetFactor;
+          lateralVel *= Math.exp(-lateralGrip * dt);
+
+          const nfx = Math.sin(player.heading), nfz = Math.cos(player.heading);
+          const nrx = Math.cos(player.heading), nrz = -Math.sin(player.heading);
+          player.vx = nfx * forwardVel + nrx * lateralVel;
+          player.vz = nfz * forwardVel + nrz * lateralVel;
+
+          player.pos.x += player.vx * dt;
+          player.pos.z += player.vz * dt;
+          player.speed = forwardVel;
+
+          const isDriftingNow = (drift || Math.abs(lateralVel) > 5.5) && Math.abs(player.speed) > 12;
           if (useNitro) { player.nitro = Math.max(0, player.nitro - 32 * dt); shakeIntensity = Math.max(shakeIntensity, 0.14); }
           else if (isDriftingNow) player.nitro = Math.min(100, player.nitro + cfg.driftGain * dt);
           else player.nitro = Math.min(100, player.nitro + 6 * dt);
 
           if (isDriftingNow) driftCharge += dt;
           else if (driftCharge > 0.45) {
-            const boostPower = driftCharge > 2.2 ? 18 : (driftCharge > 1.1 ? 12 : 7);
+            const boostPower = driftCharge > 2.2 ? 16 : (driftCharge > 1.1 ? 11 : 6);
             miniTurboTimer = driftCharge > 2.2 ? 1.1 : 0.65;
-            player.speed = Math.min(cfg.nitroSpd + 4, player.speed + boostPower);
+            player.vx += nfx * boostPower; player.vz += nfz * boostPower;
             shakeIntensity = 0.28;
             showToast(driftCharge > 2.2 ? '💜 紫焰彈射！' : (driftCharge > 1.1 ? '🧡 橘焰彈射！' : '💙 小噴加速！'), '#00ffff', 700);
             audio.playTone(360, 820, 0.18, 'triangle', 0.14);
@@ -810,29 +860,13 @@
           } else driftCharge = 0;
           if (miniTurboTimer > 0) miniTurboTimer -= dt;
 
-          player.speed = Math.max(-14, Math.min(maxSpd, player.speed));
-
-          // 轉向阻尼平滑 + 側滑角（真正的甩尾橫移）
-          const targetSteer = (left ? 1 : 0) - (right ? 1 : 0);
-          player.steerSmooth = THREE.MathUtils.lerp(player.steerSmooth, targetSteer, Math.min(1, dt * 11));
-          const turnRate = (drift ? cfg.driftTurn : cfg.grip) * wetFactor * steerSens * (player.speed >= 0 ? 1 : -1);
-          if (Math.abs(player.speed) > 0.8) player.heading += player.steerSmooth * turnRate * dt;
-
-          const targetSlip = isDriftingNow ? -player.steerSmooth * 0.48 : 0;
-          player.slipAngle = THREE.MathUtils.lerp(player.slipAngle, targetSlip, dt * (isDriftingNow ? 5.5 : 8.5));
-
-          const moveAngle = player.heading + player.slipAngle * 0.65;
-          player.pos.x += Math.sin(moveAngle) * player.speed * dt;
-          player.pos.z += Math.cos(moveAngle) * player.speed * dt;
-
           if (isDriftingNow && now - lastSkid > 28) {
-            const sinH = Math.sin(player.heading), cosH = Math.cos(player.heading);
-            const lx = player.pos.x - sinH * 1.28 + cosH * 0.96;
-            const lz = player.pos.z - cosH * 1.28 - sinH * 0.96;
-            const rx = player.pos.x - sinH * 1.28 - cosH * 0.96;
-            const rz = player.pos.z - cosH * 1.28 + sinH * 0.96;
-            addSkidMark(lx, lz, player.heading); addSkidMark(rx, rz, player.heading);
-            spawnSmoke(lx, lz); spawnSmoke(rx, rz);
+            const lx = player.pos.x - nfx * 1.28 + nrx * 0.96;
+            const lz = player.pos.z - nfz * 1.28 + nrz * 0.96;
+            const rxp = player.pos.x - nfx * 1.28 - nrx * 0.96;
+            const rzp = player.pos.z - nfz * 1.28 - nrz * 0.96;
+            addSkidMark(lx, lz, player.heading); addSkidMark(rxp, rzp, player.heading);
+            spawnSmoke(lx, lz); spawnSmoke(rxp, rzp);
             lastSkid = now;
           }
 
@@ -863,22 +897,33 @@
 
           audio.updateEngine(player.speed, useNitro || miniTurboTimer > 0);
 
-          // 加速帶（含冷卻避免連撞爆音）
+          // 加速帶（含冷卻）
           for (const bp of boostPads) {
             if (bp.cooldown > 0) { bp.cooldown -= dt; continue; }
             if (player.pos.distanceTo(bp.pos) < 3.6) {
               bp.cooldown = 1.2;
-              player.speed = Math.max(player.speed, 60); player.nitro = Math.min(100, player.nitro + 12);
+              player.vx += nfx * 22; player.vz += nfz * 22;
+              player.nitro = Math.min(100, player.nitro + 12);
               shakeIntensity = 0.35; audio.playTone(300, 900, 0.16, 'sawtooth', 0.12); showToast('🚀 加速帶！', '#00ffaa', 500);
             }
           }
 
+          // 真實法線撞牆反彈
           const { idx, dist } = getNearestSegment(player.pos);
           if (dist > TRACK_WIDTH / 2 - 1.0) {
-            const c = trackPoints[idx], push = new THREE.Vector3(c.x - player.pos.x, 0, c.z - player.pos.z).normalize();
-            player.pos.addScaledVector(push, dist - (TRACK_WIDTH / 2 - 1.0));
+            const c = trackPoints[idx];
+            const nx = (c.x - player.pos.x) / dist;
+            const nz = (c.z - player.pos.z) / dist;
+            player.pos.x += nx * (dist - (TRACK_WIDTH / 2 - 1.0));
+            player.pos.z += nz * (dist - (TRACK_WIDTH / 2 - 1.0));
+            const dot = player.vx * nx + player.vz * nz;
+            if (dot < 0) {
+              player.vx -= 1.35 * dot * nx;
+              player.vz -= 1.35 * dot * nz;
+              player.vx *= 0.82;
+              player.vz *= 0.82;
+            }
             if (Math.abs(player.speed) > 12) { spawnSparks(player.pos, 6); shakeIntensity = 0.32; wallHitsInRace++; }
-            player.speed *= 0.74;
           }
 
           for (const a of aiCars) {
@@ -900,7 +945,7 @@
           }
 
           player.mesh.position.copy(player.pos);
-          player.mesh.rotation.y = player.heading - player.slipAngle * 0.35;
+          player.mesh.rotation.y = player.heading;
           updateProgress(player);
 
           if (gameMode === 'mp') {
@@ -913,7 +958,7 @@
           for (const rc of remoteCars.values()) board.push({ name: rc.name, progress: rc.progress, cssColor: rc.cssColor });
           board.sort((a, b) => b.progress - a.progress);
           const myRank = board.findIndex(x => x.me) + 1;
-          const speedKmh = Math.round(Math.abs(player.speed) * 4.2);
+          const speedKmh = Math.round(Math.hypot(player.vx, player.vz) * 4.2);
           if (speedKmh >= 250) unlockAch('speed300');
           drawSpeedLines(speedKmh, useNitro || miniTurboTimer > 0);
 
