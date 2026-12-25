@@ -396,7 +396,6 @@
         dirLight.color.setHex(0x00ffff); dirLight.intensity = 0.9;
       }
 
-      // 地面
       const ground = new THREE.Mesh(
         new THREE.PlaneGeometry(500, 500),
         new THREE.MeshStandardMaterial({ color: def.day ? 0x6bbf59 : 0x111726, roughness: 0.95 })
@@ -425,7 +424,6 @@
         seg.rotation.y = angle;
         trackGroup.add(seg);
 
-        // 兩側護欄
         const curbMat = (i % 4 < 2) ? curbMat1 : curbMat2;
         const right = new THREE.Vector3(Math.cos(angle), 0, -Math.sin(angle));
         for (const side of [-1, 1]) {
@@ -435,7 +433,6 @@
           trackGroup.add(c);
         }
 
-        // 中線虛線
         if (i % 2 === 0) {
           const dash = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, segLen * 0.55), new THREE.MeshBasicMaterial({ color: 0xffffff }));
           dash.position.set(mid.x, 0.01, mid.z);
@@ -443,7 +440,6 @@
           trackGroup.add(dash);
         }
 
-        // 加速帶（每 48 格放一塊）
         if (i > 12 && i % 48 === 0) {
           const pad = new THREE.Mesh(
             new THREE.BoxGeometry(4.8, 0.14, 4.2),
@@ -455,7 +451,6 @@
           boostPads.push({ pos: mid.clone(), angle });
         }
 
-        // 場景裝飾（白天放樹，黑夜放霓虹柱）
         if (i % 10 === 0) {
           const side = (i % 20 === 0) ? 1 : -1;
           const ox = mid.x + right.x * side * (TRACK_WIDTH / 2 + 6 + (i % 5));
@@ -477,7 +472,6 @@
         }
       }
 
-      // 起跑線與拱門
       const p0 = trackPoints[0], p1 = trackPoints[1];
       const startAngle = Math.atan2(p1.x - p0.x, p1.z - p0.z);
       const line = new THREE.Mesh(new THREE.BoxGeometry(TRACK_WIDTH, 0.14, 2.2), new THREE.MeshBasicMaterial({ color: 0xffeb3b }));
@@ -546,7 +540,7 @@
     const player = {
       name: '我', cssColor: CAR_CSS[0], mesh: createCarMesh(CAR_COLORS[0]),
       pos: new THREE.Vector3(), heading: 0, speed: 0, nitro: 100,
-      segIdx: 0, lap: 1, maxSegInLap: 0, progress: 0
+      segIdx: 0, lap: 1, maxSegInLap: 0, progress: 0, cpPassed: 0
     };
     scene.add(player.mesh);
 
@@ -565,18 +559,29 @@
     function updateProgress(car) {
       const { idx } = getNearestSegment(car.pos);
       const prev = car.segIdx;
-      // 檢查是否跨過終點線
-      if (prev > SAMPLES * 0.78 && idx < SAMPLES * 0.22 && car.maxSegInLap > SAMPLES * 0.7) {
+
+      // 依序觸發檢查點：1/4 -> 1/2 -> 3/4
+      if (car.cpPassed === 0 && idx > SAMPLES * 0.2 && idx < SAMPLES * 0.45) {
+        car.cpPassed = 1;
+      } else if (car.cpPassed === 1 && idx > SAMPLES * 0.45 && idx < SAMPLES * 0.7) {
+        car.cpPassed = 2;
+      } else if (car.cpPassed === 2 && idx > SAMPLES * 0.7 && idx < SAMPLES * 0.92) {
+        car.cpPassed = 3;
+      }
+
+      // 只有「已經通過全部 3 個檢查點」且真的從尾巴跨過起跑線，才算完賽一圈
+      if (car.cpPassed === 3 && prev > SAMPLES * 0.78 && idx < SAMPLES * 0.22) {
         car.lap += 1;
-        car.maxSegInLap = 0;
+        car.cpPassed = 0;
         if (car === player && car.lap <= TOTAL_LAPS) {
           playTone(520, 880, 0.22, 'triangle', 0.16);
           showToast(`第 ${car.lap} / ${TOTAL_LAPS} 圈！`, '#00ffff', 1300);
         }
       }
-      if (idx > car.maxSegInLap) car.maxSegInLap = idx;
+
       car.segIdx = idx;
-      car.progress = (car.lap - 1) * SAMPLES + idx;
+      const effectiveIdx = (car.cpPassed === 0 && idx > SAMPLES * 0.75) ? 0 : idx;
+      car.progress = (car.lap - 1) * SAMPLES + effectiveIdx;
     }
 
     function placeAtStart(car, slotIdx) {
@@ -592,6 +597,7 @@
       car.segIdx = 0;
       car.lap = 1;
       car.maxSegInLap = 0;
+      car.cpPassed = 0;
       car.progress = 0;
       car.mesh.position.copy(car.pos);
       car.mesh.rotation.y = car.heading;
@@ -624,7 +630,7 @@
           const c = {
             name: names[i], cssColor: CAR_CSS[i + 1], mesh: createCarMesh(CAR_COLORS[i + 1]),
             pos: new THREE.Vector3(), heading: 0, speed: 0,
-            maxSpeed: speedBase + (i - 1) * 1.8, segIdx: 0, lap: 1, maxSegInLap: 0, progress: 0
+            maxSpeed: speedBase + (i - 1) * 1.8, segIdx: 0, lap: 1, maxSegInLap: 0, progress: 0, cpPassed: 0
           };
           scene.add(c.mesh);
           placeAtStart(c, i + 1);
@@ -635,7 +641,6 @@
       }
 
       isPlaying = true;
-      // 3-2-1 倒數
       let c = 3;
       countdownEl.style.display = 'block';
       countdownEl.textContent = c;
@@ -941,7 +946,6 @@
 
         drawRadar();
       } else if (gameMode === 'lobby') {
-        // 大廳環繞展示鏡頭
         const t = now * 0.00025;
         camera.position.set(Math.cos(t) * 120, 62, Math.sin(t) * 120);
         camera.lookAt(0, 0, 0);
