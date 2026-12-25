@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>霓虹極速漂移 3D — 真實物理完整版</title>
+  <title>霓虹極速漂移 3D — 完整改裝物理版</title>
   <link rel="stylesheet" href="style.css" />
   <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
@@ -45,6 +45,17 @@
         </select>
       </div>
       <div id="paintSwatches"></div>
+      <div style="margin:6px 0; display:flex; gap:6px; justify-content:center; align-items:center; flex-wrap:wrap;">
+        <input id="plateInput" placeholder="車牌(6碼)" maxlength="6" style="width:92px; text-align:center; text-transform:uppercase; font-size:12px;" />
+        <select id="finishSelect" style="width:96px; font-size:12px;">
+          <option value="metallic">金屬烤漆</option>
+          <option value="matte">霧面消光</option>
+          <option value="chrome">電鍍鏡面</option>
+        </select>
+        <label style="font-size:11px; color:#0ff; cursor:pointer; display:flex; align-items:center; gap:3px;">
+          <input id="underglowCheck" type="checkbox" checked />底盤燈
+        </label>
+      </div>
       <div id="carStats"></div>
       <div>
         <button id="raceAiBtn" type="button" style="background:#00e676;">🏁 開始 4 人 AI</button>
@@ -130,6 +141,10 @@
       <div><span id="speedVal">0</span><span id="speedUnit">km/h</span></div>
       <div style="font-size:11px; color:#ffeb3b; margin-top:4px;">⚡ 氮氣 (NITRO)</div>
       <div class="nitro-wrap"><div id="nitroFill"></div></div>
+      <div style="font-size:11px; color:#94a3b8; margin-top:5px;">
+        🌡 輪胎溫度 <span id="tireTempLabel" style="color:#00e676;">最佳</span>
+      </div>
+      <div class="nitro-wrap"><div id="tireTempFill" style="height:100%; width:35%; background:#00e676; transition:width 0.1s, background 0.2s;"></div></div>
     </div>
     <div id="quickChatBar">
       <button type="button" onclick="sendQuickChat('漂亮甩尾！')">🔥 漂亮甩尾</button>
@@ -179,14 +194,26 @@
     let currentTrackId = safeGet('race_map', 'neon');
     let camMode = 0;
 
+    // 車庫自訂參數
+    let customPlate = safeGet('race_plate', 'DRIFT7');
+    let customFinish = safeGet('race_finish', 'metallic');
+    let customUnderglow = safeGet('race_underglow', '1') === '1';
+
     const carSelect = document.getElementById('carSelect');
     const carStatsEl = document.getElementById('carStats');
     const mapSelect = document.getElementById('mapSelect');
     const weatherSelect = document.getElementById('weatherSelect');
     const paintSwatches = document.getElementById('paintSwatches');
+    const plateInput = document.getElementById('plateInput');
+    const finishSelect = document.getElementById('finishSelect');
+    const underglowCheck = document.getElementById('underglowCheck');
+
     carSelect.value = selectedCarId;
     mapSelect.value = currentTrackId;
     weatherSelect.value = selectedWeather;
+    plateInput.value = customPlate;
+    finishSelect.value = customFinish;
+    underglowCheck.checked = customUnderglow;
 
     const initialVol = isNaN(parseFloat(safeGet('race_vol', '0.8'))) ? 0.8 : parseFloat(safeGet('race_vol', '0.8'));
     const audio = new AudioManager(initialVol, safeGet('race_bgm', '1') === '1');
@@ -194,6 +221,59 @@
     function getActiveCarColor() {
       const sw = PAINT_PALETTE.find(p => p.id === selectedPaintId);
       return (sw && sw.hex !== null) ? sw.hex : CARS[selectedCarId].color;
+    }
+
+    function applyCarCustomization(mesh, colorHex) {
+      const rough = customFinish === 'matte' ? 0.78 : (customFinish === 'chrome' ? 0.08 : 0.28);
+      const metal = customFinish === 'matte' ? 0.12 : (customFinish === 'chrome' ? 0.96 : 0.72);
+      mesh.traverse(obj => {
+        if (obj.isMesh && obj.material && obj.material.isMeshStandardMaterial && obj.material.color.getHex() === colorHex) {
+          obj.material.roughness = rough;
+          obj.material.metalness = metal;
+          obj.material.needsUpdate = true;
+        }
+      });
+
+      ['customPlateMesh', 'customUnderglowLight'].forEach(name => {
+        const old = mesh.getObjectByName(name);
+        if (old) mesh.remove(old);
+      });
+
+      // 車尾自訂車牌貼圖
+      const pc = document.createElement('canvas');
+      pc.width = 128; pc.height = 48;
+      const pctx = pc.getContext('2d');
+      pctx.fillStyle = '#f8fafc';
+      pctx.fillRect(0, 0, 128, 48);
+      pctx.strokeStyle = '#0f172a';
+      pctx.lineWidth = 5;
+      pctx.strokeRect(2, 2, 124, 44);
+      pctx.fillStyle = '#0f172a';
+      pctx.font = 'bold 26px monospace';
+      pctx.textAlign = 'center';
+      pctx.textBaseline = 'middle';
+      pctx.fillText((customPlate || 'DRIFT').toUpperCase(), 64, 25);
+      const plateTex = new THREE.CanvasTexture(pc);
+      const plateMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.95, 0.36),
+        new THREE.MeshBasicMaterial({ map: plateTex })
+      );
+      plateMesh.name = 'customPlateMesh';
+      plateMesh.position.set(0, 0.56, -2.08);
+      plateMesh.rotation.y = Math.PI;
+      mesh.add(plateMesh);
+
+      // 霓虹底盤燈
+      if (customUnderglow) {
+        const glow = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.3, 4.4),
+          new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.38, depthWrite: false })
+        );
+        glow.name = 'customUnderglowLight';
+        glow.rotation.x = -Math.PI / 2;
+        glow.position.set(0, 0.08, 0);
+        mesh.add(glow);
+      }
     }
 
     function renderPaintSwatches() {
@@ -398,7 +478,7 @@
       }
     }
 
-    // Three.js 場景（像素比上限鎖定為 1.5）
+    // Three.js 場景（像素比上限鎖定 1.5）
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.2, 460);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -425,7 +505,7 @@
     const trackGroup = new THREE.Group(); scene.add(trackGroup);
     const skidGroup = new THREE.Group(); scene.add(skidGroup);
 
-    // 固定長度胎痕物件池（消除 GC 掉幀）
+    // 固定長度胎痕物件池
     const skidGeo = new THREE.PlaneGeometry(0.42, 0.9);
     const skidMat = new THREE.MeshBasicMaterial({ color: 0x050505, transparent: true, opacity: 0.55, depthWrite: false });
     const MAX_SKIDS = 200;
@@ -454,8 +534,9 @@
     const smokes = [];
     const smokeGeo = new THREE.SphereGeometry(0.32, 6, 6);
     const smokeMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.42, depthWrite: false });
-    function spawnSmoke(x, z) {
+    function spawnSmoke(x, z, tintHex = 0xe2e8f0) {
       const m = new THREE.Mesh(smokeGeo, smokeMat.clone());
+      m.material.color.setHex(tintHex);
       m.position.set(x, 0.22, z); m.userData.life = 0.55;
       scene.add(m); smokes.push(m);
       if (smokes.length > 60) scene.remove(smokes.shift());
@@ -513,6 +594,8 @@
     let isPlaying = false, raceStarted = false, raceFinished = false, gameMode = 'lobby';
     let raceElapsed = 0, lapStartTime = 0, bestLapTime = Infinity, shakeIntensity = 0;
     let driftCharge = 0, miniTurboTimer = 0, myNickname = '車手';
+    let tireTemp = 35, wasGasPressed = false, backfireTimer = 0;
+
     const toastEl = document.getElementById('toast'), countdownEl = document.getElementById('countdown');
     let toastTimer = null;
     function showToast(msg, color = '#ffeb3b', dur = 1200) {
@@ -523,10 +606,11 @@
     const player = {
       name: '我', cssColor: CAR_CSS[0], mesh: createCarMesh(getActiveCarColor(), selectedCarId),
       pos: new THREE.Vector3(), heading: 0, speed: 0, nitro: 100,
-      vx: 0, vz: 0, angVel: 0, // 真實物理速度向量與角速度
+      vx: 0, vz: 0, angVel: 0,
       segIdx: 0, lap: 1, cpPassed: 0, progress: 0, tiltZ: 0, tiltX: 0,
       steerSmooth: 0
     };
+    applyCarCustomization(player.mesh, getActiveCarColor());
     scene.add(player.mesh);
 
     let ghostMesh = null, curLapRecording = [], bestGhostData = [], lastGhostRec = 0;
@@ -535,12 +619,31 @@
       const col = getActiveCarColor(); scene.remove(player.mesh);
       player.mesh = createCarMesh(col, selectedCarId);
       player.cssColor = '#' + col.toString(16).padStart(6, '0');
+      applyCarCustomization(player.mesh, col);
       scene.add(player.mesh);
     }
+
     carSelect.addEventListener('change', (e) => {
       selectedCarId = e.target.value; safeSet('race_car', selectedCarId);
       renderCarStats(); renderPaintSwatches(); applyPlayerCar(); syncCloudSave();
     });
+    plateInput.addEventListener('input', () => {
+      customPlate = plateInput.value.toUpperCase().replace(/[^A-Z0-9-]/g, '');
+      plateInput.value = customPlate;
+      safeSet('race_plate', customPlate);
+      applyCarCustomization(player.mesh, getActiveCarColor());
+    });
+    finishSelect.addEventListener('change', () => {
+      customFinish = finishSelect.value;
+      safeSet('race_finish', customFinish);
+      applyCarCustomization(player.mesh, getActiveCarColor());
+    });
+    underglowCheck.addEventListener('change', () => {
+      customUnderglow = underglowCheck.checked;
+      safeSet('race_underglow', customUnderglow ? '1' : '0');
+      applyCarCustomization(player.mesh, getActiveCarColor());
+    });
+
     renderCarStats(); renderPaintSwatches(); syncCloudLoad();
 
     let aiCars = []; const remoteCars = new Map();
@@ -596,7 +699,7 @@
     function startRace(mode) {
       gameMode = mode; myNickname = getCleanNick(); player.name = myNickname;
       raceFinished = false; raceStarted = false; raceElapsed = 0; lapStartTime = 0; bestLapTime = Infinity; shakeIntensity = 0;
-      wallHitsInRace = 0; driftCharge = 0; miniTurboTimer = 0; curLapRecording = [];
+      wallHitsInRace = 0; driftCharge = 0; miniTurboTimer = 0; tireTemp = 35; wasGasPressed = false; backfireTimer = 0; curLapRecording = [];
       document.getElementById('bestLapText').textContent = '最佳單圈 --:--.--';
       document.getElementById('quickChatBar').style.display = (mode === 'mp') ? 'flex' : 'none';
       clearSkidMarks(); showroomGroup.visible = false; finishModal.style.display = 'none';
@@ -817,12 +920,10 @@
             else forwardVel -= cfg.accel * 0.45 * dt;
           }
 
-          // 空氣阻力與滾動阻力
           const drag = 0.00055 * forwardVel * Math.abs(forwardVel) + 0.35 * forwardVel;
           forwardVel -= drag * dt;
           forwardVel = Math.max(-14, Math.min(maxSpd, forwardVel));
 
-          // 真實轉向與高速阻尼
           const speedRatio = Math.min(1, Math.abs(forwardVel) / 10);
           const steerFactor = (drift ? cfg.driftTurn * 1.12 : cfg.grip * 0.85) * steerSens;
           const highSpeedDamp = 1 / (1 + Math.abs(forwardVel) * 0.018);
@@ -830,8 +931,9 @@
           player.angVel = THREE.MathUtils.lerp(player.angVel, targetAngVel, Math.min(1, dt * 12));
           player.heading += player.angVel * dt;
 
-          // 輪胎側向摩擦力（普通緊咬地面，甩尾降低側向抓地力）
-          const lateralGrip = (drift ? 2.4 : 11.5) * wetFactor;
+          // 輪胎溫度影響抓地力（42~78最佳，>78過熱微滑）
+          const tempGripMult = tireTemp > 78 ? 0.86 : (tireTemp >= 42 ? 1.06 : 0.96);
+          const lateralGrip = (drift ? 2.4 : 11.5) * wetFactor * tempGripMult;
           lateralVel *= Math.exp(-lateralGrip * dt);
 
           const nfx = Math.sin(player.heading), nfz = Math.cos(player.heading);
@@ -844,6 +946,26 @@
           player.speed = forwardVel;
 
           const isDriftingNow = (drift || Math.abs(lateralVel) > 5.5) && Math.abs(player.speed) > 12;
+
+          // --- 輪胎溫度更新與 HUD ---
+          if (isDriftingNow) tireTemp = Math.min(100, tireTemp + 22 * dt);
+          else tireTemp = Math.max(25, tireTemp - 8 * dt);
+          const tireTempEl = document.getElementById('tireTempFill');
+          const tireLabelEl = document.getElementById('tireTempLabel');
+          if (tireTempEl && tireLabelEl) {
+            tireTempEl.style.width = `${tireTemp}%`;
+            if (tireTemp > 78) {
+              tireTempEl.style.background = '#ff3f34';
+              tireLabelEl.textContent = '過熱'; tireLabelEl.style.color = '#ff3f34';
+            } else if (tireTemp >= 42) {
+              tireTempEl.style.background = '#00e676';
+              tireLabelEl.textContent = '最佳'; tireLabelEl.style.color = '#00e676';
+            } else {
+              tireTempEl.style.background = '#38bdf8';
+              tireLabelEl.textContent = '偏冷'; tireLabelEl.style.color = '#38bdf8';
+            }
+          }
+
           if (useNitro) { player.nitro = Math.max(0, player.nitro - 32 * dt); shakeIntensity = Math.max(shakeIntensity, 0.14); }
           else if (isDriftingNow) player.nitro = Math.min(100, player.nitro + cfg.driftGain * dt);
           else player.nitro = Math.min(100, player.nitro + 6 * dt);
@@ -865,8 +987,9 @@
             const lz = player.pos.z - nfz * 1.28 + nrz * 0.96;
             const rxp = player.pos.x - nfx * 1.28 - nrx * 0.96;
             const rzp = player.pos.z - nfz * 1.28 - nrz * 0.96;
+            const smokeTint = tireTemp > 78 ? 0x64748b : 0xe2e8f0;
             addSkidMark(lx, lz, player.heading); addSkidMark(rxp, rzp, player.heading);
-            spawnSmoke(lx, lz); spawnSmoke(rxp, rzp);
+            spawnSmoke(lx, lz, smokeTint); spawnSmoke(rxp, rzp, smokeTint);
             lastSkid = now;
           }
 
@@ -885,8 +1008,23 @@
           player.tiltX = THREE.MathUtils.lerp(player.tiltX, (useNitro || miniTurboTimer > 0) ? -0.065 : (gas ? -0.03 : (brake ? 0.045 : 0)), dt * 10);
           player.mesh.userData.bodyPivot.rotation.z = player.tiltZ; player.mesh.userData.bodyPivot.rotation.x = player.tiltX;
 
+          // --- 高速收油：渦輪洩壓閥 + 排氣管回火 ---
+          if (wasGasPressed && !gas && player.speed > 26) {
+            audio.playTurboFlutter?.();
+            if (Math.random() < 0.72) {
+              backfireTimer = 0.22;
+              audio.playBackfire?.();
+            }
+          }
+          wasGasPressed = gas;
+
           const fL = player.mesh.userData.flameL, fR = player.mesh.userData.flameR;
-          if (useNitro || miniTurboTimer > 0 || (isDriftingNow && driftCharge > 0.4)) {
+          if (backfireTimer > 0) {
+            backfireTimer -= dt;
+            fL.visible = true; fR.visible = true;
+            fL.scale.set(1.2, 1.2, 1.6); fR.scale.set(1.2, 1.2, 1.6);
+            fL.material.color.setHex(0xff7b00); fR.material.color.setHex(0xff7b00);
+          } else if (useNitro || miniTurboTimer > 0 || (isDriftingNow && driftCharge > 0.4)) {
             fL.visible = true; fR.visible = true;
             const fs = 0.75 + Math.random() * 0.7; fL.scale.set(1, 1, fs); fR.scale.set(1, 1, fs);
             const fc = isDriftingNow
@@ -895,7 +1033,7 @@
             fL.material.color.setHex(fc); fR.material.color.setHex(fc);
           } else { fL.visible = false; fR.visible = false; }
 
-          audio.updateEngine(player.speed, useNitro || miniTurboTimer > 0);
+          audio.updateEngine(player.speed, useNitro || miniTurboTimer > 0, lateralVel);
 
           // 加速帶（含冷卻）
           for (const bp of boostPads) {
