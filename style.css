@@ -1,1 +1,57 @@
-123
+/* style.css — 大廳與遊戲共用霓虹 UI 樣式 */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body {
+  background: #060913;
+  color: #fff;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  touch-action: none;
+}
+
+.pill-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: bold;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(0, 255, 255, 0.45);
+  color: #00ffff;
+  text-decoration: none;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+
+.btn-neon-primary {
+  width: 100%;
+  padding: 11px;
+  border: none;
+  border-radius: 11px;
+  font-size: 15px;
+  font-weight: bold;
+  cursor: pointer;
+  color: #fff;
+  background: linear-gradient(90deg, #00d2ff, #ff2e63);
+  box-shadow: 0 4px 18px rgba(0, 210, 255, 0.35);
+}
+
+.btn-neon-sec {
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: bold;
+  background: #1e293b;
+  color: #00ffff;
+  border: 1px solid rgba(0, 255, 255, 0.4);
+  cursor: pointer;
+}
