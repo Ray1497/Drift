@@ -1,1 +1,333 @@
-123
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NEON DRIFT 3D — 競速中</title>
+  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    body { background: #060913; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; touch-action: none; }
+    #gameCanvas { display: block; width: 100vw; height: 100vh; }
+
+    #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; color: #fff; }
+    .top-left { position: absolute; top: 12px; left: 12px; display: flex; gap: 8px; }
+    .hud-btn {
+      pointer-events: auto; padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: bold;
+      background: rgba(15, 23, 42, 0.85); color: #00ffff; border: 1px solid rgba(0,255,255,0.45);
+      text-decoration: none; cursor: pointer;
+    }
+    .room-badge {
+      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: bold;
+      background: rgba(15, 23, 42, 0.85); color: #ffeb3b; border: 1px solid rgba(255,235,59,0.5);
+    }
+
+    .hud-info {
+      position: absolute; top: 12px; right: 14px; text-align: right;
+      font-variant-numeric: tabular-nums; text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+    }
+    #lapTxt { font-size: 20px; font-weight: 900; color: #00ffff; }
+    #timeTxt { font-size: 14px; color: #e2e8f0; }
+
+    .speed-box {
+      position: absolute; bottom: 20px; right: 20px; text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    #speedNum { font-size: 46px; font-weight: 900; color: #fff; line-height: 1; text-shadow: 0 0 18px rgba(0,255,255,0.65); }
+    #speedUnit { font-size: 12px; color: #00ffff; font-weight: bold; letter-spacing: 2px; }
+    #nitroWrap { width: 150px; height: 8px; background: rgba(255,255,255,0.16); border-radius: 999px; overflow: hidden; margin-top: 6px; margin-left: auto; }
+    #nitroFill { width: 100%; height: 100%; background: linear-gradient(90deg, #00d2ff, #ff2e63); }
+
+    /* 手機觸控按鍵 */
+    #touchControls {
+      display: none; position: absolute; bottom: 18px; left: 16px; right: 16px;
+      justify-content: space-between; pointer-events: none;
+    }
+    .t-group { display: flex; gap: 10px; pointer-events: auto; }
+    .t-btn {
+      width: 60px; height: 60px; border-radius: 50%; border: 2px solid rgba(0,255,255,0.5);
+      background: rgba(15,23,42,0.55); color: #fff; font-size: 20px; font-weight: bold;
+    }
+
+    #finishModal {
+      display: none; position: fixed; inset: 0; z-index: 40; background: rgba(4, 6, 15, 0.85);
+      align-items: center; justify-content: center; backdrop-filter: blur(6px);
+    }
+    .f-card {
+      width: min(90vw, 380px); padding: 22px; border-radius: 18px; text-align: center;
+      background: rgba(15, 23, 42, 0.96); border: 1px solid rgba(0,255,255,0.45);
+    }
+    .f-card h2 { color: #ffeb3b; font-size: 28px; margin-bottom: 8px; }
+    .f-stat { font-size: 14px; color: #cbd5e1; line-height: 1.9; margin-bottom: 14px; }
+    .f-stat b { color: #00ffff; }
+    .f-btn {
+      display: inline-block; padding: 10px 22px; border-radius: 10px; border: none; font-weight: bold;
+      background: linear-gradient(90deg, #00d2ff, #ff2e63); color: #fff; text-decoration: none; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="hud">
+    <div class="top-left">
+      <a class="hud-btn" id="backBtn" href="index.html">← 回大廳</a>
+      <div class="room-badge" id="roomBadge" style="display:none;"></div>
+    </div>
+    <div class="hud-info">
+      <div id="lapTxt">LAP 1 / 3</div>
+      <div id="timeTxt">00:00.00</div>
+    </div>
+    <div class="speed-box">
+      <div id="speedNum">0</div>
+      <div id="speedUnit">KM/H</div>
+      <div id="nitroWrap"><div id="nitroFill"></div></div>
+    </div>
+    <div id="touchControls">
+      <div class="t-group">
+        <button class="t-btn" id="tLeft">◀</button>
+        <button class="t-btn" id="tRight">▶</button>
+      </div>
+      <div class="t-group">
+        <button class="t-btn" id="tNitro" style="border-color:#ff2e63; color:#ffeb3b;">⚡</button>
+        <button class="t-btn" id="tGas" style="border-color:#00e676;">▲</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="finishModal">
+    <div class="f-card">
+      <h2>🏁 完賽！</h2>
+      <div class="f-stat" id="finishStats"></div>
+      <a class="f-btn" id="finishBackBtn" href="index.html">回 3D 車庫大廳</a>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+    import { FIREBASE_URL, CAR_PRESETS, TRACK_PRESETS, getCloudUser } from './js/config.js';
+    import { createCarModel } from './js/models.js';
+    import { buildTrack } from './js/tracks.js';
+
+    const params = new URLSearchParams(window.location.search);
+    const cloudUser = getCloudUser();
+    const myCarPreset = CAR_PRESETS.find(c => c.id === params.get('car')) || CAR_PRESETS[0];
+    const trackPreset = TRACK_PRESETS.find(t => t.id === params.get('track')) || TRACK_PRESETS[0];
+    const mode = params.get('mode') || 'solo';
+    const roomCode = params.get('room') || '';
+
+    if (cloudUser) {
+      const q = `?user=${encodeURIComponent(cloudUser)}`;
+      document.getElementById('backBtn').href = `index.html${q}`;
+      document.getElementById('finishBackBtn').href = `index.html${q}`;
+    }
+    if ('ontouchstart' in window) document.getElementById('touchControls').style.display = 'flex';
+
+    // === Three.js 場景 ===
+    const canvas = document.getElementById('gameCanvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(trackPreset.skyColor);
+    scene.fog = new THREE.FogExp2(trackPreset.fogColor, 0.0042);
+
+    const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 900);
+    scene.add(new THREE.AmbientLight(0x94a3b8, 0.85));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.3);
+    sun.position.set(80, 140, 60);
+    scene.add(sun);
+
+    const track = buildTrack(scene, trackPreset);
+
+    // 玩家 3D 車輛
+    const myCar = createCarModel(myCarPreset);
+    scene.add(myCar.group);
+
+    let x = track.startPos.x, z = track.startPos.z;
+    let yaw = track.startYaw;
+    let speed = 0, steerAngle = 0, nitro = 100;
+    let lap = 1, maxProgress = 0, raceTime = 0, finished = false;
+    let lastProgress = 0;
+
+    // 輸入控制
+    const keys = { up: false, down: false, left: false, right: false, nitro: false };
+    window.addEventListener('keydown', e => {
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = true;
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = true;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+      if (e.code === 'ShiftLeft' || e.code === 'Space') keys.nitro = true;
+    });
+    window.addEventListener('keyup', e => {
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = false;
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = false;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+      if (e.code === 'ShiftLeft' || e.code === 'Space') keys.nitro = false;
+    });
+    const bindTouch = (id, key) => {
+      const el = document.getElementById(id);
+      el.addEventListener('touchstart', e => { e.preventDefault(); keys[key] = true; }, { passive: false });
+      el.addEventListener('touchend', () => keys[key] = false);
+      el.addEventListener('touchcancel', () => keys[key] = false);
+    };
+    bindTouch('tLeft', 'left'); bindTouch('tRight', 'right');
+    bindTouch('tGas', 'up'); bindTouch('tNitro', 'nitro');
+
+    // === PeerJS 多人對戰 ===
+    const opponents = {};
+    let peer = null, conn = null, lastNetMs = 0;
+    const myPeerId = 'd_' + Math.random().toString(36).slice(2, 7);
+
+    function updateOpponent(d) {
+      if (!opponents[d.id]) {
+        const preset = CAR_PRESETS.find(c => c.id === d.carId) || CAR_PRESETS[1];
+        const model = createCarModel(preset);
+        scene.add(model.group);
+        opponents[d.id] = model;
+      }
+      const m = opponents[d.id];
+      m.group.position.set(d.x, 0, d.z);
+      m.group.rotation.y = d.yaw;
+      m.flames.forEach(f => f.visible = !!d.boosting);
+    }
+
+    if (mode !== 'solo' && roomCode) {
+      const rb = document.getElementById('roomBadge');
+      rb.style.display = 'inline-block';
+      rb.textContent = `房號 #${roomCode}`;
+      peer = mode === 'host' ? new Peer('drift3d-' + roomCode) : new Peer();
+      peer.on('open', () => {
+        if (mode === 'join') {
+          conn = peer.connect('drift3d-' + roomCode);
+          conn.on('data', d => updateOpponent(d));
+        }
+      });
+      peer.on('connection', c => {
+        conn = c;
+        c.on('data', d => updateOpponent(d));
+      });
+    }
+
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      const ms = Math.floor((sec % 1) * 100);
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(ms).padStart(2, '0')}`;
+    }
+
+    async function finishRace() {
+      finished = true;
+      const earnedXp = Math.max(25, Math.round(120 - raceTime * 0.4));
+      let myXp = Number(localStorage.getItem('drift_local_xp') || 150) + earnedXp;
+      localStorage.setItem('drift_local_xp', myXp);
+
+      let syncTxt = `獲得 +${earnedXp} XP（本機已存檔）`;
+      if (cloudUser) {
+        try {
+          await fetch(`${FIREBASE_URL}/hub_users/${cloudUser}/xp.json`, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(myXp)
+          });
+          syncTxt = `☁ 已同步總站！+${earnedXp} XP（總計 ${myXp}）`;
+        } catch {}
+      }
+
+      document.getElementById('finishStats').innerHTML =
+        `賽道：<b>${trackPreset.name}</b><br>` +
+        `完賽時間：<b>${formatTime(raceTime)}</b><br>` +
+        `${syncTxt}`;
+      document.getElementById('finishModal').style.display = 'flex';
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    let lastMs = performance.now();
+    function loop(nowMs) {
+      requestAnimationFrame(loop);
+      const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastMs) / 1000));
+      lastMs = nowMs;
+
+      if (!finished) {
+        raceTime += dt;
+        const boosting = keys.nitro && nitro > 2 && keys.up;
+        if (boosting) nitro = Math.max(0, nitro - 38 * dt);
+        else nitro = Math.min(100, nitro + 12 * dt);
+
+        const maxSpd = myCarPreset.topSpeed * (boosting ? 1.32 : 1.0);
+        if (keys.up) speed += myCarPreset.accel * (boosting ? 1.4 : 1.0) * dt;
+        else if (keys.down) speed -= myCarPreset.accel * 1.15 * dt;
+        else speed *= Math.pow(0.45, dt);
+        speed = Math.max(-22, Math.min(maxSpd, speed));
+
+        const turnInput = (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
+        const speedFactor = Math.min(1, Math.abs(speed) / 16);
+        yaw += turnInput * myCarPreset.handling * speedFactor * (speed >= 0 ? 1 : -1) * dt;
+
+        // 車頭朝 -Z，前進向量
+        x -= Math.sin(yaw) * speed * dt;
+        z -= Math.cos(yaw) * speed * dt;
+
+        // 賽道邊界檢測與圈數
+        const near = track.getNearest(x, z);
+        if (near.dist > near.halfW) {
+          speed *= Math.pow(0.28, dt);
+        }
+        const prog = near.point.t;
+        if (prog > 0.25 && prog < 0.85) maxProgress = Math.max(maxProgress, prog);
+        if (lastProgress > 0.85 && prog < 0.15 && maxProgress > 0.75) {
+          lap++;
+          maxProgress = 0;
+          if (lap > trackPreset.laps) finishRace();
+        }
+        lastProgress = prog;
+
+        // 更新模型姿態、輪胎旋轉、車身側傾與氮氣火
+        myCar.group.position.set(x, 0, z);
+        myCar.group.rotation.y = yaw;
+
+        steerAngle += (turnInput * 0.42 - steerAngle) * dt * 10;
+        myCar.frontWheelPivots.forEach(p => p.rotation.y = steerAngle);
+        myCar.wheels.forEach(w => w.rotation.x -= speed * dt * 2.2);
+
+        const targetRoll = -turnInput * speedFactor * 0.085;
+        myCar.chassis.rotation.z += (targetRoll - myCar.chassis.rotation.z) * dt * 8;
+        myCar.flames.forEach(f => {
+          f.visible = boosting;
+          if (boosting) f.scale.y = 0.8 + Math.random() * 0.5;
+        });
+
+        // 第三人稱追焦鏡頭
+        const camDist = 11.5 + (speed / myCarPreset.topSpeed) * 2.2;
+        const camHeight = 4.6;
+        const desiredPos = new THREE.Vector3(
+          x + Math.sin(yaw) * camDist,
+          camHeight,
+          z + Math.cos(yaw) * camDist
+        );
+        camera.position.lerp(desiredPos, 1 - Math.pow(0.02, dt));
+        camera.lookAt(x - Math.sin(yaw) * 6, 1.1, z - Math.cos(yaw) * 6);
+
+        // HUD
+        document.getElementById('speedNum').textContent = Math.round(Math.abs(speed) * 3.1);
+        document.getElementById('nitroFill').style.width = `${nitro}%`;
+        document.getElementById('lapTxt').textContent = `LAP ${Math.min(lap, trackPreset.laps)} / ${trackPreset.laps}`;
+        document.getElementById('timeTxt').textContent = formatTime(raceTime);
+
+        if (conn && conn.open && nowMs - lastNetMs > 45) {
+          lastNetMs = nowMs;
+          conn.send({ id: myPeerId, carId: myCarPreset.id, x, z, yaw, boosting });
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
