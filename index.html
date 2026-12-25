@@ -493,7 +493,7 @@
     });
     updateBgmBtn();
 
-    // ========= 排行榜與生涯成就 + 雲端同步 =========
+    // ========= 排行榜與生涯成就 + 雲端 XP 同步 =========
     function getCleanNick() { return (nickInput.value.trim() || cloudUser || '匿名車手').replace(/[.#$[\]/]/g, ''); }
     function formatTime(sec) {
       const m = Math.floor(sec / 60), s = Math.floor(sec % 60), ms = Math.floor((sec % 1) * 100);
@@ -533,9 +533,18 @@
     try { unlockedAch = JSON.parse(safeGet('race_ach', '{}')) || {}; } catch {}
     let wallHitsInRace = 0;
 
-    async function syncCloudSave(extraBestTime = null) {
+    async function syncCloudSave(extraBestTime = null, addXp = 0) {
       if (!cloudUser) return;
       try {
+        const userUrl = `${FIREBASE_URL}/hub_users/${cloudUser}.json`;
+        if (addXp > 0) {
+          const curUser = (await (await fetch(userUrl)).json()) || {};
+          await fetch(`${FIREBASE_URL}/hub_users/${cloudUser}/xp.json`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(Number(curUser.xp || 0) + addXp)
+          });
+        }
         const payload = { car: selectedCarId, paint: selectedPaintId, achievements: unlockedAch, updatedAt: Date.now() };
         await fetch(`${FIREBASE_URL}/hub_users/${cloudUser}/drift.json`, {
           method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
@@ -1128,7 +1137,9 @@
       stopEngineSound(); stopBgm(); drawSpeedLines(0, false);
       if (rank === 1) unlockAch('win_1'); if (wallHitsInRace === 0) unlockAch('clean_race');
       if (todayTask.check(rank)) showToast('🎉 完成今日挑戰！', '#00e676', 2200);
-      syncCloudSave(totalTime);
+      const earnedXp = 25 + (rank === 1 ? 35 : (rank === 2 ? 15 : 0));
+      syncCloudSave(totalTime, earnedXp);
+      if (cloudUser) showToast(`+${earnedXp} 總站 XP！`, '#00ffff', 1600);
       player.mesh.userData.flameL.visible = false; player.mesh.userData.flameR.visible = false;
       document.getElementById('finishTitle').textContent = rank === 1 ? '🏆 冠軍衝線！' : `🏁 第 ${rank} 名完賽！`;
       document.getElementById('finishTitle').style.color = rank === 1 ? '#00ffcc' : '#ffeb3b';
