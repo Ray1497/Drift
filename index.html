@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>霓虹極速漂移 3D — 終極完整版</title>
+  <title>霓虹極速漂移 3D — 雲端完整版</title>
   <style>
     body { margin: 0; overflow: hidden; background: #090d16; font-family: sans-serif; color: #fff; user-select: none; -webkit-user-select: none; touch-action: none; }
     #ui {
@@ -16,9 +16,7 @@
       box-shadow: 0 0 25px rgba(0, 255, 255, 0.22); border: 1px solid rgba(0, 255, 255, 0.28);
       text-align: center; width: 295px; max-width: 92vw; margin: 12px 0;
     }
-    input, button, select {
-      padding: 8px 11px; margin: 3px; border-radius: 6px; border: none; font-size: 13px;
-    }
+    input, button, select { padding: 8px 11px; margin: 3px; border-radius: 6px; border: none; font-size: 13px; }
     input, select { background: #2d2d44; color: #fff; }
     select:disabled { opacity: 0.55; cursor: not-allowed; }
     input { width: 155px; }
@@ -26,26 +24,16 @@
     button:hover { background: #3ae0ff; }
     #statusMsg { margin-top: 6px; font-size: 12px; color: #aaa; }
     #enterHostBtn { display: none; background: #00e676; color: #000; width: 220px; margin-top: 6px; }
-
-    #paintSwatches {
-      display: flex; justify-content: center; gap: 7px; margin: 6px 0 8px 0;
-    }
+    #paintSwatches { display: flex; justify-content: center; gap: 7px; margin: 6px 0 8px 0; }
     .swatch {
       width: 24px; height: 24px; border-radius: 50%; cursor: pointer;
       border: 2px solid rgba(255,255,255,0.28); transition: transform 0.12s, border-color 0.12s;
     }
     .swatch.active { border-color: #00ffff; transform: scale(1.2); box-shadow: 0 0 8px #00ffff; }
-
     #carStats {
-      margin: 4px auto 8px auto;
-      background: rgba(9, 13, 22, 0.72);
-      border: 1px solid rgba(0, 255, 255, 0.25);
-      border-radius: 8px;
-      padding: 7px 11px;
-      text-align: left;
-      font-size: 11px;
-      width: 248px;
-      box-sizing: border-box;
+      margin: 4px auto 8px auto; background: rgba(9, 13, 22, 0.72);
+      border: 1px solid rgba(0, 255, 255, 0.25); border-radius: 8px;
+      padding: 7px 11px; text-align: left; font-size: 11px; width: 248px; box-sizing: border-box;
     }
     .stat-row { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
     .stat-name { width: 34px; color: #bbb; }
@@ -60,7 +48,8 @@
     .lb-row { display: flex; justify-content: space-between; padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
 
     /* HUD */
-    #hud { position: fixed; inset: 0; pointer-events: none; display: none; }
+    #hud { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 6; }
+    #speedLinesCanvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 4; }
     #topLeftHud {
       position: absolute; top: 16px; left: 20px;
       background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(0, 255, 255, 0.35);
@@ -70,7 +59,6 @@
     #lapText { font-size: 15px; color: #0ff; font-weight: bold; }
     #timeText { font-size: 13px; color: #ddd; font-variant-numeric: tabular-nums; }
     #bestLapText { font-size: 12px; color: #00e676; font-variant-numeric: tabular-nums; }
-
     #roomInfo {
       position: absolute; top: 16px; right: 20px; font-size: 13px;
       background: rgba(0, 0, 0, 0.72); padding: 6px 12px; border-radius: 8px;
@@ -83,7 +71,6 @@
     }
     .sb-title { color: #0ff; font-weight: bold; border-bottom: 1px solid rgba(255,255,255,0.2); margin-bottom: 4px; padding-bottom: 2px; }
     .sb-row { display: flex; justify-content: space-between; gap: 10px; }
-
     #speedPanel {
       position: absolute; bottom: 20px; left: 20px;
       background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(0, 255, 255, 0.45);
@@ -91,24 +78,14 @@
     }
     #speedVal { font-size: 38px; font-weight: bold; color: #00ffff; line-height: 1; font-variant-numeric: tabular-nums; }
     #speedUnit { font-size: 13px; color: #aaa; margin-left: 4px; }
-    .nitro-wrap {
-      width: 100%; height: 10px; background: rgba(255, 255, 255, 0.15);
-      border-radius: 6px; overflow: hidden; margin-top: 8px;
-    }
-    #nitroFill {
-      width: 100%; height: 100%;
-      background: linear-gradient(90deg, #ff9f43, #00ffff);
-      transition: width 0.08s linear;
-    }
-
+    .nitro-wrap { width: 100%; height: 10px; background: rgba(255, 255, 255, 0.15); border-radius: 6px; overflow: hidden; margin-top: 8px; }
+    #nitroFill { width: 100%; height: 100%; background: linear-gradient(90deg, #ff9f43, #00ffff); transition: width 0.08s linear; }
     #radarCanvas {
       position: absolute; bottom: 20px; right: 20px;
       width: 140px; height: 140px; border-radius: 50%;
-      background: rgba(9, 13, 22, 0.75);
-      border: 2px solid rgba(0, 255, 255, 0.55);
+      background: rgba(9, 13, 22, 0.75); border: 2px solid rgba(0, 255, 255, 0.55);
       box-shadow: 0 0 12px rgba(0, 255, 255, 0.25);
     }
-
     #countdown {
       position: absolute; top: 32%; left: 50%; transform: translate(-50%, -50%);
       font-size: 84px; font-weight: bold; color: #ffeb3b;
@@ -129,30 +106,33 @@
       padding: 6px 10px; font-size: 12px; border-radius: 8px; margin: 0;
     }
     #hudActions button.danger { background: rgba(255, 63, 52, 0.85); color: #fff; border-color: #ff7979; }
-
+    #quickChatBar {
+      position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%);
+      display: none; gap: 6px; pointer-events: auto;
+    }
+    #quickChatBar button {
+      background: rgba(15, 23, 42, 0.85); color: #ffeb3b; border: 1px solid rgba(255,235,59,0.5);
+      padding: 6px 10px; font-size: 12px; border-radius: 8px; margin: 0;
+    }
     #mobileControls { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 15; }
     .mob-btn {
       position: absolute; pointer-events: auto; touch-action: none;
       border-radius: 14px; font-weight: bold; color: #fff;
       display: flex; align-items: center; justify-content: center;
-      border: 2px solid rgba(0, 255, 255, 0.45); background: rgba(15, 23, 42, 0.58);
-      font-size: 18px;
+      border: 2px solid rgba(0, 255, 255, 0.45); background: rgba(15, 23, 42, 0.58); font-size: 18px;
     }
     #mobLeft { bottom: 26px; left: 22px; width: 68px; height: 68px; }
     #mobRight { bottom: 26px; left: 102px; width: 68px; height: 68px; }
     #mobGas { bottom: 26px; right: 24px; width: 76px; height: 76px; background: rgba(0, 230, 118, 0.5); border-color: #00e676; }
     #mobBrake { bottom: 26px; right: 112px; width: 64px; height: 64px; background: rgba(255, 82, 82, 0.5); border-color: #ff5252; }
     #mobNitro { bottom: 116px; right: 28px; width: 68px; height: 52px; background: rgba(0, 210, 255, 0.55); border-color: #00ffff; font-size: 14px; }
-
     #settingsModal, #finishModal {
       display: none; position: fixed; inset: 0; z-index: 30;
-      background: rgba(0, 0, 0, 0.78); align-items: center; justify-content: center;
-      pointer-events: auto;
+      background: rgba(0, 0, 0, 0.65); align-items: center; justify-content: center; pointer-events: auto;
     }
     .setting-row { margin: 16px 0; text-align: left; }
     .setting-label { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 6px; color: #ddd; }
     .setting-slider { width: 100%; accent-color: #0ff; }
-
     @media (max-width: 900px) {
       #ui { justify-content: center; padding-left: 0; background: rgba(6,9,18,0.75); }
       #speedPanel { bottom: auto; top: 142px; left: 16px; min-width: 110px; padding: 6px 10px; }
@@ -165,13 +145,15 @@
   <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
 </head>
 <body>
+  <canvas id="speedLinesCanvas"></canvas>
 
   <div id="ui">
     <div class="panel">
       <h2 style="margin:0 0 4px 0; color:#0ff;">🏎 霓虹極速漂移 3D</h2>
+      <div id="cloudBadge" style="font-size:11px; color:#00e676; margin-bottom:4px;"></div>
       <p style="font-size:11px; color:#ccc; margin:0 0 6px 0;">
-        W/↑ 油門 S/↓ 煞車 A/D 轉向 Shift 甩尾 Space 氮氣<br>
-        C 切換視角 B 往後看（3 圈決勝負）
+        W/↑ 油門 S/↓ 煞車 A/D 轉向 Shift 甩尾集氣<br>
+        Space 氮氣 C 切換視角 B 往後看
       </p>
       <input id="nicknameInput" placeholder="輸入車手暱稱" maxlength="12" style="width:228px; text-align:center;" />
       <div>
@@ -284,6 +266,12 @@
       <div style="font-size:11px; color:#ffeb3b; margin-top:4px;">⚡ 氮氣 (NITRO)</div>
       <div class="nitro-wrap"><div id="nitroFill"></div></div>
     </div>
+    <div id="quickChatBar">
+      <button type="button" onclick="sendQuickChat('漂亮甩尾！')">🔥 漂亮甩尾</button>
+      <button type="button" onclick="sendQuickChat('等等我！')">😅 等等我</button>
+      <button type="button" onclick="sendQuickChat('再來一場！')">🔁 再來一場</button>
+      <button type="button" onclick="sendQuickChat('GG！')">👏 GG</button>
+    </div>
     <canvas id="radarCanvas" width="140" height="140"></canvas>
 
     <div id="mobileControls">
@@ -298,7 +286,7 @@
   <script>
     const TOTAL_LAPS = 3;
     const TRACK_WIDTH = 15;
-    const SAMPLES = 320; // 提高採樣數，彎道無裂縫
+    const SAMPLES = 320;
     const FIREBASE_URL = 'https://gun-game-ff6a6-default-rtdb.firebaseio.com';
     const CAR_COLORS = [0x00ffff, 0xff3f34, 0xffeb3b, 0xa55eea];
     const CAR_CSS = ['#00ffff', '#ff3f34', '#ffeb3b', '#a55eea'];
@@ -315,6 +303,16 @@
 
     function safeGet(k, d) { try { const v = localStorage.getItem(k); return v !== null ? v : d; } catch { return d; } }
     function safeSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
+
+    // ========= 雲端帳號讀取 (?user=xxx) =========
+    const urlParams = new URLSearchParams(window.location.search);
+    const cloudUser = (urlParams.get('user') || safeGet('hub_user', '')).trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+    if (cloudUser) {
+      safeSet('hub_user', cloudUser);
+      document.getElementById('cloudBadge').textContent = `☁ 雲端帳號：${cloudUser}（自動同步中）`;
+    } else {
+      document.getElementById('cloudBadge').textContent = '本機訪客模式（從總站登入可跨裝置存檔）';
+    }
 
     const CARS = {
       gt3: { name: 'GT3 賽道版', color: 0x00ffff, launch: 32, accel: 25, maxSpd: 45, nitroSpd: 63, grip: 2.25, brake: 30, driftTurn: 2.9, driftGain: 26, stats: { '起步': 78, '加速': 78, '極速': 82, '抓地': 84, '煞車': 85 } },
@@ -357,6 +355,7 @@
           safeSet('race_paint', selectedPaintId);
           renderPaintSwatches();
           applyPlayerCar();
+          syncCloudSave();
         });
       });
     }
@@ -372,12 +371,24 @@
       `).join('');
     }
 
+    // 每日隨機挑戰
+    const DAILY_TASKS = [
+      { id: 'd1', text: '今日挑戰：用「美式肌肉車」完賽 1 場', check: () => selectedCarId === 'muscle' },
+      { id: 'd2', text: '今日挑戰：在「暴雨」天氣拿下前 2 名', check: (rank) => selectedWeather === 'rain' && rank <= 2 },
+      { id: 'd3', text: '今日挑戰：在「沙漠峽谷」零撞牆完賽', check: () => currentTrackId === 'desert' && wallHitsInRace === 0 }
+    ];
+    const todayTask = DAILY_TASKS[new Date().getDate() % DAILY_TASKS.length];
+    const taskBanner = document.createElement('div');
+    taskBanner.style.cssText = 'font-size:11px; color:#00ffff; margin:4px 0; background:rgba(0,255,255,0.08); padding:4px 8px; border-radius:6px;';
+    taskBanner.textContent = '🎯 ' + todayTask.text;
+    carStatsEl.after(taskBanner);
+
     let steerSens = parseFloat(safeGet('race_sens', '1.0')) || 1.0;
     let masterVolume = parseFloat(safeGet('race_vol', '0.8'));
     if (isNaN(masterVolume)) masterVolume = 0.8;
 
     const nickInput = document.getElementById('nicknameInput');
-    nickInput.value = safeGet('race_nick', '');
+    nickInput.value = safeGet('race_nick', cloudUser || '');
     nickInput.addEventListener('input', () => safeSet('race_nick', nickInput.value.trim()));
 
     const settingsModal = document.getElementById('settingsModal');
@@ -425,10 +436,8 @@
         engineOsc = ctx.createOscillator();
         const filter = ctx.createBiquadFilter();
         engineGain = ctx.createGain();
-        engineOsc.type = 'sawtooth';
-        engineOsc.frequency.value = 55;
-        filter.type = 'lowpass';
-        filter.frequency.value = 320;
+        engineOsc.type = 'sawtooth'; engineOsc.frequency.value = 55;
+        filter.type = 'lowpass'; filter.frequency.value = 320;
         engineGain.gain.value = 0;
         engineOsc.connect(filter); filter.connect(engineGain); engineGain.connect(ctx.destination);
         engineOsc.start();
@@ -437,16 +446,11 @@
     function updateEngineSound(speed, isNitro) {
       if (!engineOsc || !engineGain || !audioCtx) return;
       const ratio = Math.min(1.4, Math.abs(speed) / 44);
-      const targetFreq = 52 + ratio * 155 + (isNitro ? 42 : 0);
-      const targetVol = masterVolume * (0.025 + ratio * 0.045 + (isNitro ? 0.025 : 0));
-      engineOsc.frequency.setTargetAtTime(targetFreq, audioCtx.currentTime, 0.06);
-      engineGain.gain.setTargetAtTime(targetVol, audioCtx.currentTime, 0.08);
+      engineOsc.frequency.setTargetAtTime(52 + ratio * 155 + (isNitro ? 42 : 0), audioCtx.currentTime, 0.06);
+      engineGain.gain.setTargetAtTime(masterVolume * (0.025 + ratio * 0.045 + (isNitro ? 0.025 : 0)), audioCtx.currentTime, 0.08);
     }
     function stopEngineSound() {
-      if (engineOsc) {
-        try { engineOsc.stop(); } catch {}
-        engineOsc.disconnect(); engineOsc = null; engineGain = null;
-      }
+      if (engineOsc) { try { engineOsc.stop(); } catch {} engineOsc.disconnect(); engineOsc = null; engineGain = null; }
     }
     function playTone(f1, f2, dur, type = 'triangle', vol = 0.12) {
       if (masterVolume <= 0) return;
@@ -474,27 +478,23 @@
         if (!bgmEnabled || !isPlaying || masterVolume <= 0) return;
         const ctx = getAudioCtx();
         const osc = ctx.createOscillator(), g = ctx.createGain();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(BGM_NOTES[bgmStep % BGM_NOTES.length], ctx.currentTime);
+        osc.type = 'sawtooth'; osc.frequency.setValueAtTime(BGM_NOTES[bgmStep % BGM_NOTES.length], ctx.currentTime);
         const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
         g.gain.setValueAtTime(0.032 * masterVolume, ctx.currentTime);
         g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.19);
         osc.connect(f); f.connect(g); g.connect(ctx.destination);
-        osc.start(); osc.stop(ctx.currentTime + 0.2);
-        bgmStep++;
+        osc.start(); osc.stop(ctx.currentTime + 0.2); bgmStep++;
       }, 220);
     }
     function stopBgm() { if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; } }
     document.getElementById('bgmBtn').addEventListener('click', () => {
-      bgmEnabled = !bgmEnabled;
-      safeSet('race_bgm', bgmEnabled ? '1' : '0');
-      updateBgmBtn();
+      bgmEnabled = !bgmEnabled; safeSet('race_bgm', bgmEnabled ? '1' : '0'); updateBgmBtn();
       if (bgmEnabled && isPlaying) startBgm(); else stopBgm();
     });
     updateBgmBtn();
 
-    // ========= 排行榜與生涯成就 =========
-    function getCleanNick() { return (nickInput.value.trim() || '匿名車手').replace(/[.#$[\]/]/g, ''); }
+    // ========= 排行榜與生涯成就 + 雲端同步 =========
+    function getCleanNick() { return (nickInput.value.trim() || cloudUser || '匿名車手').replace(/[.#$[\]/]/g, ''); }
     function formatTime(sec) {
       const m = Math.floor(sec / 60), s = Math.floor(sec % 60), ms = Math.floor((sec % 1) * 100);
       return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(ms).padStart(2, '0')}`;
@@ -532,6 +532,41 @@
     let unlockedAch = {};
     try { unlockedAch = JSON.parse(safeGet('race_ach', '{}')) || {}; } catch {}
     let wallHitsInRace = 0;
+
+    async function syncCloudSave(extraBestTime = null) {
+      if (!cloudUser) return;
+      try {
+        const payload = { car: selectedCarId, paint: selectedPaintId, achievements: unlockedAch, updatedAt: Date.now() };
+        await fetch(`${FIREBASE_URL}/hub_users/${cloudUser}/drift.json`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+        });
+        if (extraBestTime !== null) {
+          const url = `${FIREBASE_URL}/hub_users/${cloudUser}/drift/bestTimes/${currentTrackId}.json`;
+          const cur = await (await fetch(url)).json();
+          if (!cur || extraBestTime < cur) {
+            await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(+extraBestTime.toFixed(2)) });
+          }
+        }
+      } catch {}
+    }
+
+    async function syncCloudLoad() {
+      if (!cloudUser) return;
+      try {
+        const res = await fetch(`${FIREBASE_URL}/hub_users/${cloudUser}/drift.json`);
+        const d = await res.json();
+        if (!d) return;
+        if (d.car && CARS[d.car]) { selectedCarId = d.car; carSelect.value = d.car; }
+        if (d.paint) selectedPaintId = d.paint;
+        if (d.achievements) {
+          unlockedAch = { ...unlockedAch, ...d.achievements };
+          safeSet('race_ach', JSON.stringify(unlockedAch));
+          renderAchievements();
+        }
+        renderCarStats(); renderPaintSwatches(); applyPlayerCar();
+      } catch {}
+    }
+
     function unlockAch(id) {
       if (unlockedAch[id]) return;
       const item = ACHIEVEMENTS.find(a => a.id === id);
@@ -539,6 +574,7 @@
       unlockedAch[id] = true;
       safeSet('race_ach', JSON.stringify(unlockedAch));
       renderAchievements();
+      syncCloudSave();
       showToast(`🎖 解鎖成就：${item.label}`, '#ffeb3b', 2000);
     }
     function renderAchievements() {
@@ -552,6 +588,30 @@
     }
     renderAchievements();
 
+    // ========= 動態速度線 =========
+    const slCanvas = document.getElementById('speedLinesCanvas');
+    const slCtx = slCanvas.getContext('2d');
+    function drawSpeedLines(speedKmh, isNitro) {
+      if (slCanvas.width !== window.innerWidth || slCanvas.height !== window.innerHeight) {
+        slCanvas.width = window.innerWidth; slCanvas.height = window.innerHeight;
+      }
+      slCtx.clearRect(0, 0, slCanvas.width, slCanvas.height);
+      if (!isPlaying || (speedKmh < 190 && !isNitro)) return;
+      const intensity = isNitro ? 0.42 : Math.min(0.32, (speedKmh - 190) / 180);
+      const cx = slCanvas.width / 2, cy = slCanvas.height / 2;
+      slCtx.strokeStyle = isNitro ? `rgba(0, 255, 255, ${intensity})` : `rgba(255, 255, 255, ${intensity})`;
+      slCtx.lineWidth = 2;
+      for (let i = 0; i < 18; i++) {
+        const ang = (Math.PI * 2 * i) / 18 + Math.random() * 0.2;
+        const r1 = Math.min(cx, cy) * (0.55 + Math.random() * 0.15);
+        const r2 = Math.max(cx, cy) * 1.15;
+        slCtx.beginPath();
+        slCtx.moveTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+        slCtx.lineTo(cx + Math.cos(ang) * r2, cy + Math.sin(ang) * r2);
+        slCtx.stroke();
+      }
+    }
+
     // ========= Three.js 場景與渲染器 =========
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.2, 460);
@@ -562,11 +622,8 @@
     renderer.toneMappingExposure = 1.15;
     document.body.appendChild(renderer.domElement);
 
-    const ambLight = new THREE.AmbientLight(0xffffff, 0.72);
-    scene.add(ambLight);
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.05);
-    dirLight.position.set(40, 80, 30);
-    scene.add(dirLight);
+    const ambLight = new THREE.AmbientLight(0xffffff, 0.72); scene.add(ambLight);
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.05); dirLight.position.set(40, 80, 30); scene.add(dirLight);
 
     const showroomGroup = new THREE.Group();
     const stageDisc = new THREE.Mesh(
@@ -631,27 +688,16 @@
     }
     rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
     const rainPoints = new THREE.Points(rainGeo, new THREE.PointsMaterial({ color: 0xbae6fd, size: 0.28, transparent: true, opacity: 0.72 }));
-    rainPoints.visible = false;
-    scene.add(rainPoints);
+    rainPoints.visible = false; scene.add(rainPoints);
 
     let trackPoints = [], trackCurve = null;
     const boostPads = [];
     let currentRoadMat = null;
 
-    // 修復沙漠地圖控制點（拉順半徑，避免急彎擠壓破洞）
     const TRACK_DEFS = {
-      neon: {
-        day: false, theme: 'neon',
-        pts: [[0, 0], [0, -70], [45, -100], [105, -75], [115, -10], [70, 20], [85, 75], [30, 95], [-15, 55]]
-      },
-      coast: {
-        day: true, theme: 'coast',
-        pts: [[0, 0], [0, -65], [-55, -90], [-105, -45], [-80, 15], [-115, 70], [-55, 110], [20, 85], [15, 40]]
-      },
-      desert: {
-        day: true, theme: 'desert',
-        pts: [[0, 0], [0, -72], [58, -104], [116, -68], [108, -8], [122, 54], [74, 108], [6, 86], [-24, 42]]
-      }
+      neon: { day: false, theme: 'neon', pts: [[0, 0], [0, -70], [45, -100], [105, -75], [115, -10], [70, 20], [85, 75], [30, 95], [-15, 55]] },
+      coast: { day: true, theme: 'coast', pts: [[0, 0], [0, -65], [-55, -90], [-105, -45], [-80, 15], [-115, 70], [-55, 110], [20, 85], [15, 40]] },
+      desert: { day: true, theme: 'desert', pts: [[0, 0], [0, -72], [58, -104], [116, -68], [108, -8], [122, 54], [74, 108], [6, 86], [-24, 42]] }
     };
 
     function applyWeather(w) {
@@ -746,7 +792,6 @@
         const p1 = trackPoints[i];
         const p2 = trackPoints[(i + 1) % SAMPLES];
         const p3 = trackPoints[(i + 4) % SAMPLES];
-        // 加大重疊接縫長度 (+1.8m)，徹底消除急彎外側破洞漏洞
         const segLen = p1.distanceTo(p2) + 1.8;
         const mid = p1.clone().add(p2).multiplyScalar(0.5);
         const angle = Math.atan2(p2.x - p1.x, p2.z - p1.z);
@@ -955,6 +1000,7 @@
     const keys = {};
     let isPlaying = false, raceStarted = false, raceFinished = false, gameMode = 'lobby';
     let raceElapsed = 0, lapStartTime = 0, bestLapTime = Infinity, shakeIntensity = 0;
+    let driftCharge = 0, miniTurboTimer = 0;
     let myNickname = '車手';
     const toastEl = document.getElementById('toast'), countdownEl = document.getElementById('countdown');
     let toastTimer = null;
@@ -980,9 +1026,10 @@
     }
     carSelect.addEventListener('change', (e) => {
       selectedCarId = e.target.value; safeSet('race_car', selectedCarId);
-      renderCarStats(); renderPaintSwatches(); applyPlayerCar();
+      renderCarStats(); renderPaintSwatches(); applyPlayerCar(); syncCloudSave();
     });
     renderCarStats(); renderPaintSwatches();
+    syncCloudLoad();
 
     let aiCars = []; const remoteCars = new Map();
 
@@ -1034,8 +1081,9 @@
     function startRace(mode) {
       gameMode = mode; myNickname = getCleanNick(); player.name = myNickname;
       raceFinished = false; raceStarted = false; raceElapsed = 0; lapStartTime = 0; bestLapTime = Infinity; shakeIntensity = 0;
-      wallHitsInRace = 0; curLapRecording = [];
+      wallHitsInRace = 0; driftCharge = 0; miniTurboTimer = 0; curLapRecording = [];
       document.getElementById('bestLapText').textContent = '最佳單圈 --:--.--';
+      document.getElementById('quickChatBar').style.display = (mode === 'mp') ? 'flex' : 'none';
       clearSkidMarks(); showroomGroup.visible = false; finishModal.style.display = 'none';
       document.getElementById('ui').style.display = 'none'; document.getElementById('hud').style.display = 'block';
       if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) document.getElementById('mobileControls').style.display = 'block';
@@ -1077,8 +1125,10 @@
 
     function finishRace(rank, totalTime) {
       raceFinished = true; isPlaying = false; raceStarted = false;
-      stopEngineSound(); stopBgm();
+      stopEngineSound(); stopBgm(); drawSpeedLines(0, false);
       if (rank === 1) unlockAch('win_1'); if (wallHitsInRace === 0) unlockAch('clean_race');
+      if (todayTask.check(rank)) showToast('🎉 完成今日挑戰！', '#00e676', 2200);
+      syncCloudSave(totalTime);
       player.mesh.userData.flameL.visible = false; player.mesh.userData.flameR.visible = false;
       document.getElementById('finishTitle').textContent = rank === 1 ? '🏆 冠軍衝線！' : `🏁 第 ${rank} 名完賽！`;
       document.getElementById('finishTitle').style.color = rank === 1 ? '#00ffcc' : '#ffeb3b';
@@ -1090,9 +1140,10 @@
 
     function exitToLobby() {
       isPlaying = false; raceStarted = false; raceFinished = false; gameMode = 'lobby';
-      stopEngineSound(); stopBgm(); showroomGroup.visible = true;
+      stopEngineSound(); stopBgm(); drawSpeedLines(0, false); showroomGroup.visible = true;
       if (ghostMesh) { scene.remove(ghostMesh); ghostMesh = null; }
       finishModal.style.display = 'none'; document.getElementById('hud').style.display = 'none';
+      document.getElementById('quickChatBar').style.display = 'none';
       document.getElementById('mobileControls').style.display = 'none'; document.getElementById('ui').style.display = 'flex';
       mapSelect.disabled = false; clearAiCars(); clearRemoteCars();
       if (hostConn) { hostConn.close(); hostConn = null; }
@@ -1134,6 +1185,11 @@
       if (isHost) { for (const c of clientConns.values()) if (c.open) c.send(payload); }
       else if (hostConn && hostConn.open) hostConn.send(payload);
     }
+    window.sendQuickChat = (msg) => {
+      if (gameMode !== 'mp') return;
+      showToast(`${myNickname}：${msg}`, '#00ffff', 1600);
+      sendNet({ type: 'chat', name: myNickname, msg });
+    };
     function handleNet(data) {
       if (!data.from || data.from === myPeerId) return;
       if (isHost) { for (const [id, c] of clientConns.entries()) if (id !== data.from && c.open) c.send(data); }
@@ -1146,6 +1202,7 @@
         }
         rc.targetPos.set(data.x, 0, data.z); rc.targetH = data.h; rc.progress = data.prog || 0; rc.name = data.name || rc.name;
       } else if (data.type === 'map' && data.mapId !== currentTrackId) { mapSelect.value = data.mapId; buildTrack(data.mapId); }
+      else if (data.type === 'chat') { showToast(`${data.name}：${data.msg}`, '#ffeb3b', 1800); }
       else if (data.type === 'start') { startRace('mp'); }
     }
     document.getElementById('hostBtn').addEventListener('click', () => {
@@ -1215,14 +1272,29 @@
           const drift = keys['ShiftLeft'] || keys['ShiftRight'], useNitro = (keys['Space'] || keys['KeyN'] || mob.nitro) && player.nitro > 1;
           const wetFactor = (selectedWeather === 'rain') ? 0.84 : 1.0;
 
-          const cfg = CARS[selectedCarId], maxSpd = useNitro ? cfg.nitroSpd : cfg.maxSpd;
-          const baseAccel = Math.abs(player.speed) < 16 ? cfg.launch : cfg.accel, accel = useNitro ? baseAccel * 1.55 : baseAccel;
+          const cfg = CARS[selectedCarId], maxSpd = (useNitro || miniTurboTimer > 0) ? cfg.nitroSpd : cfg.maxSpd;
+          const baseAccel = Math.abs(player.speed) < 16 ? cfg.launch : cfg.accel, accel = (useNitro || miniTurboTimer > 0) ? baseAccel * 1.55 : baseAccel;
           if (gas) player.speed += accel * dt; else if (brake) player.speed -= cfg.brake * wetFactor * dt; else player.speed *= (1 - 1.3 * dt);
 
           const isDriftingNow = drift && Math.abs(player.speed) > 12 && (left || right);
           if (useNitro) { player.nitro = Math.max(0, player.nitro - 32 * dt); shakeIntensity = Math.max(shakeIntensity, 0.14); }
           else if (isDriftingNow) player.nitro = Math.min(100, player.nitro + cfg.driftGain * dt);
           else player.nitro = Math.min(100, player.nitro + 6 * dt);
+
+          if (isDriftingNow) {
+            driftCharge += dt;
+          } else if (driftCharge > 0.45) {
+            const boostPower = driftCharge > 2.2 ? 18 : (driftCharge > 1.1 ? 12 : 7);
+            miniTurboTimer = driftCharge > 2.2 ? 1.1 : 0.65;
+            player.speed = Math.min(cfg.nitroSpd + 4, player.speed + boostPower);
+            shakeIntensity = 0.28;
+            showToast(driftCharge > 2.2 ? '💜 紫焰彈射！' : (driftCharge > 1.1 ? '🧡 橘焰彈射！' : '💙 小噴加速！'), '#00ffff', 700);
+            playTone(360, 820, 0.18, 'triangle', 0.14);
+            driftCharge = 0;
+          } else {
+            driftCharge = 0;
+          }
+          if (miniTurboTimer > 0) miniTurboTimer -= dt;
 
           player.speed = Math.max(-14, Math.min(maxSpd, player.speed));
           const turnRate = (drift ? cfg.driftTurn : cfg.grip) * wetFactor * steerSens * (player.speed >= 0 ? 1 : -1);
@@ -1253,17 +1325,20 @@
 
           const steerDir = (left ? 1 : 0) - (right ? 1 : 0);
           player.tiltZ = THREE.MathUtils.lerp(player.tiltZ, -steerDir * (isDriftingNow ? 0.16 : 0.085) * Math.min(1, Math.abs(player.speed) / 18), dt * 10);
-          player.tiltX = THREE.MathUtils.lerp(player.tiltX, useNitro ? -0.065 : (gas ? -0.03 : (brake ? 0.045 : 0)), dt * 10);
+          player.tiltX = THREE.MathUtils.lerp(player.tiltX, (useNitro || miniTurboTimer > 0) ? -0.065 : (gas ? -0.03 : (brake ? 0.045 : 0)), dt * 10);
           player.mesh.userData.bodyPivot.rotation.z = player.tiltZ; player.mesh.userData.bodyPivot.rotation.x = player.tiltX;
 
           const fL = player.mesh.userData.flameL, fR = player.mesh.userData.flameR;
-          if (useNitro) {
+          if (useNitro || miniTurboTimer > 0 || (isDriftingNow && driftCharge > 0.4)) {
             fL.visible = true; fR.visible = true;
-            const fs = 0.8 + Math.random() * 0.7; fL.scale.set(1, 1, fs); fR.scale.set(1, 1, fs);
-            const fc = Math.random() > 0.35 ? 0x00ffff : 0xff9f43; fL.material.color.setHex(fc); fR.material.color.setHex(fc);
+            const fs = 0.75 + Math.random() * 0.7; fL.scale.set(1, 1, fs); fR.scale.set(1, 1, fs);
+            const fc = isDriftingNow
+              ? (driftCharge > 2.2 ? 0xa55eea : (driftCharge > 1.1 ? 0xff9f43 : 0x00ffff))
+              : (Math.random() > 0.35 ? 0x00ffff : 0xff9f43);
+            fL.material.color.setHex(fc); fR.material.color.setHex(fc);
           } else { fL.visible = false; fR.visible = false; }
 
-          updateEngineSound(player.speed, useNitro);
+          updateEngineSound(player.speed, useNitro || miniTurboTimer > 0);
 
           for (const bp of boostPads) {
             if (player.pos.distanceTo(bp.pos) < 3.6) {
@@ -1312,6 +1387,7 @@
           const myRank = board.findIndex(x => x.me) + 1;
           const speedKmh = Math.round(Math.abs(player.speed) * 4.2);
           if (speedKmh >= 250) unlockAch('speed300');
+          drawSpeedLines(speedKmh, useNitro || miniTurboTimer > 0);
 
           document.getElementById('rankBig').textContent = `${myRank}${['st', 'nd', 'rd', 'th'][myRank - 1] || 'th'}`;
           document.getElementById('lapText').textContent = `圈數：${Math.min(TOTAL_LAPS, player.lap)} / ${TOTAL_LAPS}`;
@@ -1340,6 +1416,10 @@
         }
         camera.fov = THREE.MathUtils.lerp(camera.fov, 70 + Math.min(20, Math.abs(player.speed) * 0.32), Math.min(1, dt * 6));
         camera.updateProjectionMatrix(); drawRadar();
+      } else if (raceFinished) {
+        const t = now * 0.0012;
+        camera.position.set(player.pos.x + Math.cos(t) * 7.5, 3.2, player.pos.z + Math.sin(t) * 7.5);
+        camera.lookAt(player.pos.x, 0.9, player.pos.z);
       } else if (gameMode === 'lobby') {
         const t = now * 0.0007; player.mesh.position.set(0, 0.14, 0); player.mesh.rotation.y = t;
         player.mesh.userData.bodyPivot.rotation.set(0, 0, 0); camera.position.set(-1.6, 2.8, 7.6); camera.lookAt(-1.1, 0.7, 0);
